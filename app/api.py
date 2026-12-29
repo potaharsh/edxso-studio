@@ -1,9 +1,11 @@
 import hashlib
 import json
 import os
+import time
 import uuid
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from redis import Redis
 from rq import Queue, Retry
 
@@ -15,6 +17,32 @@ queue = Queue("generate", connection=Redis.from_url(os.environ["REDIS_URL"]))
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
+REQUESTS = Counter("http_requests_total", "requests", ["path", "status"])
+LATENCY = Histogram("http_request_seconds", "response time", ["path"])
+AUTH_FAILURES = Counter("auth_failures_total", "rejected API keys")
+
+
+@app.middleware("http")
+async def measure(request: Request, call_next):
+    start = time.time()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        path = route.path if route else "other"
+        if path != "/metrics":
+            REQUESTS.labels(path, str(status)).inc()
+            LATENCY.labels(path).observe(time.time() - start)
+
+
+@app.get("/metrics")
+def metrics():  # Prometheus reads this inside the network; Nginx does not expose it
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 def log(event, **fields):
     print(json.dumps({"event": event, **fields}), flush=True)
 
@@ -24,6 +52,7 @@ def current_user(request: Request, x_api_key: str = Header(default="")):
     with connect() as c:
         user_id = c.execute("SELECT find_user(%s)", (key_hash,)).fetchone()[0]
     if user_id is None:
+        AUTH_FAILURES.inc()
         log("auth_failed", path=request.url.path,
             request_id=request.headers.get("x-request-id"))
         raise HTTPException(401, "invalid API key")

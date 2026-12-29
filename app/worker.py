@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import time
@@ -5,6 +6,10 @@ import time
 from rq import get_current_job
 
 from common import connect, fail_job
+
+
+def log(event, **fields):
+    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 def generate_video(job_id):
@@ -17,13 +22,16 @@ def generate_video(job_id):
     if not row:
         return  # already finished, so do nothing
 
+    log("job_started", job_id=job_id)
     try:
         time.sleep(random.uniform(float(os.getenv("SLEEP_MIN", 30)),
                                   float(os.getenv("SLEEP_MAX", 90))))
         if random.random() < float(os.getenv("FAIL_RATE", 0)):
             raise RuntimeError("simulated generation failure")
         charge(job_id)
+        log("job_succeeded", job_id=job_id)
     except Exception as e:
+        log("job_attempt_failed", job_id=job_id, error=str(e))
         if not get_current_job().retries_left:  # that was the last attempt
             fail_job(job_id, str(e))
         raise  # lets RQ retry

@@ -1,0 +1,41 @@
+groups:
+  - name: studio
+    rules:
+      - alert: FrontendPointsAtWrongAPI
+        expr: frontend_api_ok == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {action: "Roll back the frontend. Check web/config.js."}
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {action: "docker compose logs api"}
+      - alert: NoWorkers
+        expr: workers_alive == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {action: "docker compose up -d worker"}
+      - alert: QueueBacklog
+        expr: queue_length > 10
+        for: 2m
+        labels: {severity: warning}
+        annotations: {action: "Add workers: docker compose up -d --scale worker=5"}
+      - alert: JobsFailing
+        expr: delta(jobs{status="failed"}[5m]) > 3
+        labels: {severity: warning}
+        annotations: {action: "docker compose logs worker"}
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[2m])) / sum(rate(http_requests_total[2m])) > 0.05
+        for: 2m
+        labels: {severity: critical}
+        annotations: {action: "docker compose logs api"}
+      - alert: RepeatedAuthFailures
+        expr: increase(auth_failures_total[1m]) > 10
+        labels: {severity: warning, type: security}
+        annotations: {action: "Check the Nginx log for the source IP."}
+      - alert: AbnormalRequestVolume
+        expr: sum(rate(http_requests_total[1m])) > 5
+        for: 30s
+        labels: {severity: warning, type: security}
+        annotations: {action: "Check the Nginx log; tighten rate limits."}

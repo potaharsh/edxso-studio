@@ -15,7 +15,7 @@ services:
       GENERAL_RATE: ${GENERAL_RATE:-10r/s}
       GENERATE_RATE: ${GENERATE_RATE:-30r/m}
       GENERATE_BURST: ${GENERATE_BURST:-5}
-    volumes: ["./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro"]
+    volumes: ["./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro", "./web:/usr/share/nginx/html:ro"]
     depends_on: [api]
 
   migrate:
@@ -76,6 +76,32 @@ services:
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "studio"]
       interval: 5s
+
+  exporter:
+    <<: *app
+    command: python exporter.py
+    environment:
+      DATABASE_URL: postgresql://studio_worker:${WORKER_DB_PASSWORD}@db:5432/studio
+      REDIS_URL: redis://redis:6379/0
+    depends_on: *after
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
 
 volumes:
   pgdata:
