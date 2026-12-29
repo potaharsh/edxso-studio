@@ -1,26 +1,59 @@
 x-app: &app
-  build: .
+  image: edxso-studio
   restart: unless-stopped
-  environment:
-    DATABASE_URL: postgresql://studio:${POSTGRES_PASSWORD}@db:5432/studio
-    REDIS_URL: redis://redis:6379/0
-    ALICE_KEY: ${ALICE_KEY}
-    BOB_KEY: ${BOB_KEY}
-    FAIL_RATE: ${FAIL_RATE:-0}
-  depends_on:
-    db: {condition: service_healthy}
-    redis: {condition: service_healthy}
+
+x-after: &after
+  migrate: {condition: service_completed_successfully}
+  redis: {condition: service_healthy}
 
 services:
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:8000:80"]
+    environment:
+      GENERAL_RATE: ${GENERAL_RATE:-10r/s}
+      GENERATE_RATE: ${GENERATE_RATE:-30r/m}
+      GENERATE_BURST: ${GENERATE_BURST:-5}
+    volumes: ["./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro"]
+    depends_on: [api]
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: python migrate.py
+    environment:
+      DATABASE_URL: postgresql://studio:${POSTGRES_PASSWORD}@db:5432/studio
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD}
+      ALICE_KEY: ${ALICE_KEY}
+      BOB_KEY: ${BOB_KEY}
+    depends_on:
+      db: {condition: service_healthy}
+
   api:
     <<: *app
-    ports: ["127.0.0.1:8000:8000"]
+    build: .
+    environment:
+      DATABASE_URL: postgresql://studio_app:${APP_DB_PASSWORD}@db:5432/studio
+      REDIS_URL: redis://redis:6379/0
+    depends_on: *after
+
   worker:
     <<: *app
     command: rq worker generate --url redis://redis:6379/0 --with-scheduler
+    environment:
+      DATABASE_URL: postgresql://studio_worker:${WORKER_DB_PASSWORD}@db:5432/studio
+      FAIL_RATE: ${FAIL_RATE:-0}
+    depends_on: *after
+
   reconciler:
     <<: *app
     command: python reconcile.py
+    environment:
+      DATABASE_URL: postgresql://studio_worker:${WORKER_DB_PASSWORD}@db:5432/studio
+    depends_on: *after
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -29,6 +62,7 @@ services:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped

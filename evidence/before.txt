@@ -1,0 +1,9 @@
+Security test run: Tue Dec 29 06:07:12 UTC 2026
+Alice created job 5df239cd-4eec-417f-966b-7c4663a7e0e9
+T1 public API schema /openapi.json (want 404): 200
+T2 Bob reads Alice's job via API (want 404):   404
+T3 other users' jobs visible to a query with no filter (want 0): 2
+T4 API database login can edit credits (want DENIED): ALLOWED
+T5 API keys stored as plain text (want 0): 1
+T6 burst of 100 requests, status codes (want some 429):
+    100 200
