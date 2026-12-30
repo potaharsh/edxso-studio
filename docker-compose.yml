@@ -15,6 +15,7 @@ services:
       GENERAL_RATE: ${GENERAL_RATE:-10r/s}
       GENERATE_RATE: ${GENERATE_RATE:-30r/m}
       GENERATE_BURST: ${GENERATE_BURST:-5}
+      GENERAL_BURST: ${GENERAL_BURST:-20}
     volumes: ["./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro", "./web:/usr/share/nginx/html:ro"]
     depends_on: [api]
 

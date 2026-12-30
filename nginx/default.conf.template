@@ -26,15 +26,15 @@ server {
         proxy_pass $api;
     }
     location /api/ {
-        limit_req zone=general burst=20 nodelay;
+        limit_req zone=general burst=${GENERAL_BURST} nodelay;
         proxy_pass $api;
     }
     location = /health {
-        limit_req zone=general burst=20 nodelay;
+        limit_req zone=general burst=${GENERAL_BURST} nodelay;
         proxy_pass $api;
     }
     location / {   # the web page; anything else, including /metrics, is 404
-        limit_req zone=general burst=20 nodelay;
+        limit_req zone=general burst=${GENERAL_BURST} nodelay;
         root /usr/share/nginx/html;
         index index.html;
     }

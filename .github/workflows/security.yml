@@ -1,0 +1,24 @@
+name: security
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Secret scan (blocks)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact -v
+      - name: Frontend must not point at localhost (blocks)
+        run: "! grep -rnE 'localhost|127\\.0\\.0\\.1' web/"
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Dependency scan (blocks)
+        run: pip install pip-audit && pip-audit -r requirements.txt
+      - name: Build image
+        run: docker build -t edxso-studio .
+      - name: Image scan, HIGH (warning only)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image --severity HIGH --ignore-unfixed edxso-studio
+      - name: Image scan, CRITICAL with a fix (blocks)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image --severity CRITICAL --ignore-unfixed --exit-code 1 edxso-studio

@@ -1,0 +1,1 @@
+No value of any .env key or password appears in web/ (Wed Dec 30 16:10:34 UTC 2026)
